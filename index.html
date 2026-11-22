@@ -86,8 +86,8 @@
   .month-btn.active{ background: var(--stamp); color: #FBF9F2; border-color: var(--stamp); }
 
   .total-bar-wrap{ max-width: 1180px; margin: 0 auto; padding: 0 16px 18px; }
-  .total-bar-inner{ width: calc(75% - 4px); }
-  @media (max-width: 760px){ .total-bar-inner{ width: 100%; } }
+  .total-bar-inner{ width: calc(60% - 6px); } /* entspricht den ersten drei von fünf Kacheln */
+  @media (max-width: 1000px){ .total-bar-inner{ width: 100%; } }
   .total-bar-head{
     display:flex; justify-content:space-between; align-items:baseline;
     font-size: 12px; color: var(--ink-soft); margin-bottom: 6px; letter-spacing: 0.08em;
@@ -105,9 +105,10 @@
 
   /* ---- category grid ---- */
   .categories-grid{
-    display:grid; grid-template-columns: repeat(4, 1fr); gap: 16px;
+    display:grid; grid-template-columns: repeat(5, 1fr); gap: 16px;
     max-width: 1180px; margin: 0 auto; padding: 4px 16px 110px;
   }
+  @media (max-width: 1000px){ .categories-grid{ grid-template-columns: repeat(3, 1fr); } }
   @media (max-width: 760px){ .categories-grid{ grid-template-columns: repeat(2, 1fr); } }
   @media (max-width: 460px){ .categories-grid{ grid-template-columns: 1fr; } }
 
