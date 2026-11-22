@@ -398,7 +398,7 @@
   });
 
   function applyDefaultAmount(cat) {
-    if (cat !== "monatlich" && cat !== "Extra") return;
+    if (cat !== "monatlich" && cat !== "wiederkehrend" && cat !== "Extra") return;
     const detail = document.getElementById("ovDetail");
     const betragEl = document.getElementById("ovBetrag");
     const preset = standardBetraege[cat + "|" + detail.value];
@@ -440,7 +440,7 @@
       if (row.aktiv === false) return; // ausgeblendete Positionen erscheinen nicht im Dropdown, bestehende Einträge bleiben
       if (!categoryOptions[row.kategorie]) categoryOptions[row.kategorie] = [];
       categoryOptions[row.kategorie].push(row.beschreibung);
-      if (row.kategorie === "monatlich" || row.kategorie === "Extra") standardBetraege[row.kategorie + "|" + row.beschreibung] = Number(row.betrag);
+      if (row.kategorie === "monatlich" || row.kategorie === "wiederkehrend" || row.kategorie === "Extra") standardBetraege[row.kategorie + "|" + row.beschreibung] = Number(row.betrag);
     });
     Object.values(categoryOptions).forEach((list) => list.sort((a, b) => a.localeCompare(b, "de")));
   }
