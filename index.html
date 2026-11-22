@@ -142,6 +142,11 @@
     border-top: 1px solid var(--ink); font-size: 12px; font-weight:bold;
   }
 
+  .cat-konto{
+    display:flex; justify-content:space-between; margin-top: 6px; font-size: 11px; color: var(--ink-soft);
+  }
+  .cat-konto .neg{ color: var(--stamp); font-weight:bold; }
+
   /* ---- FAB ---- */
   .fab{
     position: fixed; right: 22px; bottom: 22px; width: 56px; height: 56px; border-radius: 50%;
@@ -276,7 +281,12 @@
   const SUPABASE_ANON_KEY = "sb_publishable_XrgK0YFnfvWRx1b_TwxQ8g_ROxkaQ9b";
   // --------------------------------------------------------------------
 
-  const CATEGORIES = ["monatlich", "wiederkehrend", "ab und zu", "Einzelfall"];
+  const CATEGORIES = ["monatlich", "wiederkehrend", "ab und zu", "Einzelfall", "Extra"];
+
+  // Kontostand: Start bei 0 ab diesem Monat (Monat 0-11), danach wird jeden Monat
+  // das Budget gutgeschrieben und die Ausgaben abgezogen. Restbetrag (auch Minus) wird mitgenommen.
+  const KONTO_START_YEAR = 2026;
+  const KONTO_START_MONTH = 10; // November
 
   // Auswahllisten für "Beschreibung" werden nach dem Login aus der Datenbank
   // (Tabelle ausg_standardbetraege) geladen und stehen nicht im Code.
@@ -357,7 +367,7 @@
   let selectedYear = today.getFullYear();
   let selectedMonth = today.getMonth(); // 0-11
   let dashboardInited = false;
-  let standardBetraege = {}; // wird aus Supabase geladen, nicht im Code hinterlegt
+  let standardBetraege = {}; // Schlüssel "kategorie|beschreibung", wird aus Supabase geladen, nicht im Code hinterlegt
 
   const yearLabel = document.getElementById("yearLabel");
   const monthsRow = document.getElementById("monthsRow");
@@ -387,10 +397,10 @@
   });
 
   function applyDefaultAmount(cat) {
-    if (cat !== "monatlich") return;
+    if (cat !== "monatlich" && cat !== "Extra") return;
     const detail = document.getElementById("ovDetail");
     const betragEl = document.getElementById("ovBetrag");
-    const preset = standardBetraege[detail.value];
+    const preset = standardBetraege[cat + "|" + detail.value];
     betragEl.value = (preset !== undefined && preset > 0) ? preset : "";
   }
 
@@ -428,7 +438,7 @@
     (data || []).forEach((row) => {
       if (!categoryOptions[row.kategorie]) categoryOptions[row.kategorie] = [];
       categoryOptions[row.kategorie].push(row.beschreibung);
-      if (row.kategorie === "monatlich") standardBetraege[row.beschreibung] = Number(row.betrag);
+      if (row.kategorie === "monatlich" || row.kategorie === "Extra") standardBetraege[row.kategorie + "|" + row.beschreibung] = Number(row.betrag);
     });
     Object.values(categoryOptions).forEach((list) => list.sort((a, b) => a.localeCompare(b, "de")));
   }
@@ -477,17 +487,44 @@
       </svg>`;
   }
 
+  // Kontostand je Kategorie am Ende des gewählten Monats.
+  // Wird aus Budget-Historie und Ausgaben berechnet, nicht gespeichert.
+  function computeKontostand(budgetRows, kontoRows, year, monthIdx) {
+    const startIdx = KONTO_START_YEAR * 12 + KONTO_START_MONTH;
+    const endIdx = year * 12 + monthIdx;
+    if (endIdx < startIdx) return null;
+
+    const konto = {};
+    CATEGORIES.forEach((c) => { konto[c] = 0; });
+
+    for (let i = startIdx; i <= endIdx; i++) {
+      const y = Math.floor(i / 12), m = i % 12;
+      const monthEnd = toLocalISODate(new Date(y, m + 1, 0));
+      const budgetThen = {};
+      (budgetRows || []).forEach((b) => {
+        if (b.gueltig_ab <= monthEnd) budgetThen[b.kategorie] = Number(b.budget); // Liste ist aufsteigend sortiert
+      });
+      CATEGORIES.forEach((c) => { konto[c] += budgetThen[c] || 0; });
+    }
+    (kontoRows || []).forEach((r) => {
+      if (konto[r.kategorie] !== undefined) konto[r.kategorie] -= Number(r.betrag);
+    });
+    return konto;
+  }
+
   async function loadDashboard() {
     if (!sb) return;
     const { start, end } = monthRange(selectedYear, selectedMonth);
 
-    const [{ data: ausgabenRows, error: e1 }, { data: budgetRows, error: e2 }] = await Promise.all([
+    const kontoStart = toLocalISODate(new Date(KONTO_START_YEAR, KONTO_START_MONTH, 1));
+    const [{ data: ausgabenRows, error: e1 }, { data: budgetRows, error: e2 }, { data: kontoRows, error: e3 }] = await Promise.all([
       sb.from("ausg_ausgaben").select("*").gte("datum", start).lte("datum", end).order("created_at", { ascending: false }),
       sb.from("ausg_budgets").select("*").lte("gueltig_ab", end).order("gueltig_ab", { ascending: true }),
+      sb.from("ausg_ausgaben").select("kategorie, betrag").gte("datum", kontoStart).lte("datum", end),
     ]);
 
-    if (e1 || e2) {
-      console.error(e1 || e2);
+    if (e1 || e2 || e3) {
+      console.error(e1 || e2 || e3);
       categoriesGrid.innerHTML = '<div class="cat-empty">Fehler beim Laden.</div>';
       return;
     }
@@ -501,6 +538,8 @@
       if (!grouped[row.kategorie]) grouped[row.kategorie] = [];
       grouped[row.kategorie].push(row);
     });
+
+    const kontoMap = computeKontostand(budgetRows, kontoRows, selectedYear, selectedMonth);
 
     categoriesGrid.innerHTML = "";
     let totalSpent = 0;
@@ -538,6 +577,7 @@
           `).join("") : '<div class="cat-empty">Keine Ausgaben</div>'}
         </div>
         <div class="cat-total"><span>Summe</span><span>${fmtEUR(spent)}</span></div>
+        ${kontoMap ? `<div class="cat-konto"><span>Kontostand</span><span class="${kontoMap[cat] < 0 ? "neg" : ""}">${fmtEUR(kontoMap[cat])}</span></div>` : ""}
       `;
       card.querySelector(".of").addEventListener("click", () => editBudget(cat, budget));
       entries.forEach((r) => {
