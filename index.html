@@ -437,6 +437,7 @@
     const { data, error } = await sb.from("ausg_standardbetraege").select("*");
     if (error) { console.error(error); return; }
     (data || []).forEach((row) => {
+      if (row.aktiv === false) return; // ausgeblendete Positionen erscheinen nicht im Dropdown, bestehende Einträge bleiben
       if (!categoryOptions[row.kategorie]) categoryOptions[row.kategorie] = [];
       categoryOptions[row.kategorie].push(row.beschreibung);
       if (row.kategorie === "monatlich" || row.kategorie === "Extra") standardBetraege[row.kategorie + "|" + row.beschreibung] = Number(row.betrag);
