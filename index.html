@@ -407,7 +407,7 @@
 
   function renderDetailField(cat) {
     const wrap = document.getElementById("ovDetailWrap");
-    const options = categoryOptions[cat];
+    const options = cat === "ab und zu" ? null : categoryOptions[cat]; // "ab und zu": immer freies Textfeld
     wrap.innerHTML = "";
     if (options) {
       const select = document.createElement("select");
