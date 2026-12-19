@@ -284,10 +284,23 @@
 
   const CATEGORIES = ["monatlich", "wiederkehrend", "ab und zu", "Extra"];
 
-  // Kontostand: Start bei 0 ab diesem Monat (Monat 0-11), danach wird jeden Monat
-  // das Budget gutgeschrieben und die Ausgaben abgezogen. Restbetrag (auch Minus) wird mitgenommen.
-  const KONTO_START_YEAR = 2026;
-  const KONTO_START_MONTH = 10; // November
+  // Kontostand: Bei jedem Startmonat (Jahr, Monat 0-11) beginnt der Kontostand wieder bei 0.
+  // Danach wird jeden Monat das Budget gutgeschrieben und die Ausgaben abgezogen.
+  // Restbetrag (auch Minus) wird bis zum nächsten Startmonat mitgenommen.
+  const KONTO_STARTS = [
+    { year: 2026, month: 10 }, // November 2026
+    { year: 2027, month: 0 },  // Januar 2027
+  ];
+  // Startmonat (als Jahr*12+Monat) der Periode, in der der gewählte Monat liegt; null = vor dem ersten Start.
+  function kontoStartIdxFor(year, monthIdx) {
+    const idx = year * 12 + monthIdx;
+    let found = null;
+    KONTO_STARTS.forEach((st) => {
+      const sIdx = st.year * 12 + st.month;
+      if (sIdx <= idx && (found === null || sIdx > found)) found = sIdx;
+    });
+    return found;
+  }
 
   // Auswahllisten für "Beschreibung" werden nach dem Login aus der Datenbank
   // (Tabelle ausg_standardbetraege) geladen und stehen nicht im Code.
@@ -492,9 +505,9 @@
   // Kontostand je Kategorie am Ende des gewählten Monats.
   // Wird aus Budget-Historie und Ausgaben berechnet, nicht gespeichert.
   function computeKontostand(budgetRows, kontoRows, year, monthIdx) {
-    const startIdx = KONTO_START_YEAR * 12 + KONTO_START_MONTH;
+    const startIdx = kontoStartIdxFor(year, monthIdx);
     const endIdx = year * 12 + monthIdx;
-    if (endIdx < startIdx) return null;
+    if (startIdx === null) return null;
 
     const konto = {};
     CATEGORIES.forEach((c) => { konto[c] = 0; });
@@ -518,7 +531,10 @@
     if (!sb) return;
     const { start, end } = monthRange(selectedYear, selectedMonth);
 
-    const kontoStart = toLocalISODate(new Date(KONTO_START_YEAR, KONTO_START_MONTH, 1));
+    const kontoStartIdx = kontoStartIdxFor(selectedYear, selectedMonth);
+    const kontoStart = toLocalISODate(kontoStartIdx === null
+      ? new Date(selectedYear, selectedMonth, 1)
+      : new Date(Math.floor(kontoStartIdx / 12), kontoStartIdx % 12, 1));
     const [{ data: ausgabenRows, error: e1 }, { data: budgetRows, error: e2 }, { data: kontoRows, error: e3 }] = await Promise.all([
       sb.from("ausg_ausgaben").select("*").gte("datum", start).lte("datum", end).order("created_at", { ascending: false }),
       sb.from("ausg_budgets").select("*").lte("gueltig_ab", end).order("gueltig_ab", { ascending: true }),
